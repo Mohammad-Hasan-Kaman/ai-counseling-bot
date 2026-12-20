@@ -5,7 +5,6 @@ import re
 import json
 import logging
 import sqlite3
-from pathlib import Path
 from telegram import Update, ReplyKeyboardMarkup, ReplyKeyboardRemove
 from telegram.constants import ParseMode
 from telegram.error import NetworkError
@@ -33,6 +32,16 @@ from config import (
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 log = logging.getLogger(__name__)
 
+
+def _md(text) -> str:
+    """Escape dynamic text for Telegram legacy Markdown.
+
+    Counselor/user/center names are data, not markup: a stray *, _ or `
+    in them would make Telegram reject the whole message (can't parse
+    entities). Bale tolerated this; Telegram does not.
+    """
+    return re.sub(r"([\\*_`\[])", r"\\\1", str(text))
+
 # Conversation states
 (NAME, PHONE, GENDER, AGE, TOPIC, PREV_THERAPY,
  PREV_DETAIL, EXPECTATION, PREFERRED_GENDER, BRANCH,
@@ -56,10 +65,10 @@ def _profile_url(name: str) -> str:
         with open(MAPPING_JSON, "r", encoding="utf-8") as f:
             m = json.load(f)
             if name in m:
-                return m[name]
+                return m[name].replace("(", "%28").replace(")", "%29")
             for k, v in m.items():
                 if name in k or k in name:
-                    return v
+                    return v.replace("(", "%28").replace(")", "%29")
     except Exception:
         pass
     return f"{CENTER_BASE_URL}/team/{name.replace(' ', '-')}.html"
@@ -104,10 +113,10 @@ def _crawl_and_report() -> str:
         conn.close()
 
         free = rows.get("free", 0)
-        msg = f"✅ کراول نوبت‌ها به پایان رسید.\n\n**وضعیت مشاوران در سایت:**\n"
+        msg = "✅ کراول نوبت‌ها به پایان رسید.\n\n*وضعیت مشاوران در سایت:*\n"
         for s, c in rows.items():
             label = CRAWL_STATUS_LABELS.get(s, s)
-            msg += f"{label}: {c} مشاور\n"
+            msg += f"{_md(label)}: {c} مشاور\n"
 
         if free > 0:
             msg += f"\n🎯 {free} نوبت آزاد پیدا شد و در سیستم ثبت شد."
@@ -115,7 +124,7 @@ def _crawl_and_report() -> str:
             msg += "\nℹ️ در این لحظه هیچ نوبت آزادی در سایت موجود نیست."
         return msg
     except Exception as e:
-        return f"❌ خطای کراولر: {e}"
+        return f"❌ خطای کراولر: {_md(e)}"
 
 
 def _parse_ghq_choice(text: str, opts: list) -> int | None:
@@ -148,9 +157,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["_in_main_conv"] = True
 
     welcome_text = (
-        f"🌸 **سلام! به سامانه هوشمند پذیرش «{CENTER_NAME}» خوش آمدید.**\n\n"
+        f"🌸 *سلام! به سامانه هوشمند پذیرش «{_md(CENTER_NAME)}» خوش آمدید.*\n\n"
         "ما با بررسی دقیق شرایط و نیاز شما، مناسب‌ترین مشاوران مرکز را معرفی می‌کنیم.\n\n"
-        "لطفاً **نام و نام خانوادگی** خود را وارد فرمایید:"
+        "لطفاً *نام و نام خانوادگی* خود را وارد فرمایید:"
     )
     await update.message.reply_text(welcome_text, reply_markup=REMOVE_KB, parse_mode=ParseMode.MARKDOWN)
     return NAME
@@ -182,7 +191,7 @@ async def phone_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     is_valid, req_count, _ = validate_phone_and_get_count(phone, full_name, update.effective_user.id)
     if not is_valid:
         error_msg = (
-            "⚠️ **خطای احراز هویت شماره تماس:**\n\n"
+            "⚠️ *خطای احراز هویت شماره تماس:*\n\n"
             "این شماره تماس قبلاً با نام و مشخصات دیگری در سیستم ثبت شده است.\n\n"
             "جهت حفظ محرمانگی و جلوگیری از تداخل سوابق پرونده، لطفاً شماره تماس اختصاصی خود را وارد نمایید یا نام خود را مطابق ثبت اولیه وارد فرمایید."
         )
@@ -195,7 +204,7 @@ async def phone_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Show a welcome-back message for returning clients
     if req_count > 1:
         await update.message.reply_text(
-            f"🌹 خوش‌آمدید {full_name} عزیز! این **بار {req_count}‌ام** است که در {CENTER_NAME} در خدمت شما هستیم.",
+            f"🌹 خوش‌آمدید {_md(full_name)} عزیز! این *بار {req_count}‌ام* است که در {_md(CENTER_NAME)} در خدمت شما هستیم.",
             parse_mode=ParseMode.MARKDOWN
         )
 
@@ -303,7 +312,7 @@ async def branch_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_data_cache[str(update.effective_user.id)]["branch"] = text
 
     ghq_intro = (
-        "📋 **آزمون غربالگری سلامت عمومی (GHQ-28)**\n\n"
+        "📋 *آزمون غربالگری سلامت عمومی (GHQ-28)*\n\n"
         "تکمیل این آزمون اختیاری است اما به سیستم کمک می‌کند شرایط شما را با دقت بالینی بسیار بالاتری تحلیل کند.\n\n"
         "آیا مایل هستید این تست کوتاه (۲۸ سؤال) را پاسخ دهید؟"
     )
@@ -337,7 +346,7 @@ async def _send_ghq_question(update: Update, context: ContextTypes.DEFAULT_TYPE)
     kb.append(["شروع مجدد"])
     
     msg_text = (
-        f"📝 **سؤال {idx+1} از ۲۸:**\n\n"
+        f"📝 *سؤال {idx+1} از ۲۸:*\n\n"
         f"{q}\n\n"
         f"👇 *لطفاً یکی از گزینه‌های زیر را انتخاب فرمایید:*"
     )
@@ -417,11 +426,11 @@ async def _recommend(update: Update, context: ContextTypes.DEFAULT_TYPE):
             record_learning_event(r["name"], user_info["topic"], ghq_level=ghq_lvl, success=True)
 
         count_badge = f" (ثبت درخواست نوبت {req_number} شما)" if req_number > 1 else ""
-        msg = f"🎯 **مشاوران برگزیده {CENTER_NAME} برای شما{count_badge}:**\n\n"
+        msg = f"🎯 *مشاوران برگزیده {_md(CENTER_NAME)} برای شما{count_badge}:*\n\n"
         for i, r in enumerate(recs, 1):
-            msg += f"🏅 **گزینه {i}: {r['name']}**\n"
-            msg += f"📋 دلیل پیشنهاد: {r['reason']}\n"
-            msg += f"🔗 [مشاهده نوبت‌ها و رزرو در سایت {CENTER_NAME}]({_profile_url(r['name'])})\n\n"
+            msg += f"🏅 *گزینه {i}: {_md(r['name'])}*\n"
+            msg += f"📋 دلیل پیشنهاد: {_md(r['reason'])}\n"
+            msg += f"🔗 [مشاهده نوبت‌ها و رزرو در سایت {_md(CENTER_NAME)}]({_profile_url(r['name'])})\n\n"
             
         msg += "✨ برای ارزیابی مجدد یا ثبت درخواست جدید، گزینه «شروع مجدد» را انتخاب کنید."
         await update.message.reply_text(msg, parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=True, reply_markup=RESTART_KB)
@@ -443,7 +452,7 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if _admin_authenticated(uid):
             return await _send_admin_menu(update)
         return await update.message.reply_text(
-            "🔐 **ورود به پنل مدیریت**\n\n"
+            "🔐 *ورود به پنل مدیریت*\n\n"
             "لطفاً رمز عبور را وارد کنید:\n"
             "`/admin YOUR_PASSWORD`",
             parse_mode=ParseMode.MARKDOWN,
@@ -459,14 +468,14 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def _send_admin_menu(update: Update):
     await update.message.reply_text(
-        f"👑 **پنل مدیریت {CENTER_NAME}**\nمشاوران فعال: {len(engine.profiles)}\n\n"
-        "📣 **ارسال پیام همگانی (برادکست):**\n"
+        f"👑 *پنل مدیریت {_md(CENTER_NAME)}*\nمشاوران فعال: {len(engine.profiles)}\n\n"
+        "📣 *ارسال پیام همگانی (برادکست):*\n"
         "/broadcast - شروع ارسال پیام همگانی (یا روی پیام دلخواه ریپلای کنید)\n"
-        "/cancel_broadcast - لغو عملیات برادکست\n\n"
-        "📥 **دیتا:**\n"
+        "/cancel\\_broadcast - لغو عملیات برادکست\n\n"
+        "📥 *دیتا:*\n"
         "/export - دریافت فایل اکسل دیتای کاربران\n"
         "/upload - آپلود فایل اکسل جدید مشاوران (تبدیل + ذخیره در دیتابیس)\n\n"
-        "⚙️ **سیستم:**\n"
+        "⚙️ *سیستم:*\n"
         "/crawl - به‌روزرسانی دستی نوبت‌ها از سایت\n"
         "/stats - آمار نوبت‌ها و مراجعین\n"
         "/feedback - ثبت بازخورد برای سیستم خودآموز (موفق/ناموفق)\n"
@@ -512,9 +521,9 @@ async def _run_crawl_and_notify(user_id: int, context: ContextTypes.DEFAULT_TYPE
         loop = asyncio.get_running_loop()
         result = await loop.run_in_executor(_executor, _crawl_and_report)
     except Exception as e:
-        result = f"خطا: {e}"
+        result = f"خطا: {_md(e)}"
     try:
-        await context.bot.send_message(chat_id=user_id, text=result)
+        await context.bot.send_message(chat_id=user_id, text=result, parse_mode=ParseMode.MARKDOWN)
     except Exception:
         pass
 
@@ -580,33 +589,31 @@ async def stats_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total_users, total_requests = 0, 0
 
     msg = (
-        f"📊 **آمار سیستم {CENTER_NAME}:**\n"
+        f"📊 *آمار سیستم {_md(CENTER_NAME)}:*\n"
         f"👥 مراجعین ثبت‌شده: {total_users} نفر\n"
         f"📑 کل ارزیابی‌های انجام‌شده: {total_requests} بار\n"
         f"👩‍⚕️ تعداد مشاوران فعال در موتور: {len(engine.profiles)} نفر\n\n"
-        f"**وضعیت نوبت‌ها:**\n"
+        f"*وضعیت نوبت‌ها:*\n"
     )
     for s, c in rows.items():
         label = STATUS_LABELS.get(s, s)
-        msg += f"{label}: {c} مشاور\n"
+        msg += f"{_md(label)}: {c} مشاور\n"
 
     # Free-slot stats from the latest crawl — whole site vs. active engine counselors
     if free_counselors > 0:
         msg += (
-            f"\n🎯 **نتیجه آخرین کراول:** از {site_total_counselors} مشاور ثبت‌شده در سایت، "
-            f"**{free_counselors} نفر** دارای نوبت آزاد بودند "
+            f"\n🎯 *نتیجه آخرین کراول:* از {site_total_counselors} مشاور ثبت‌شده در سایت، "
+            f"*{free_counselors} نفر* دارای نوبت آزاد بودند "
             f"(مجموعاً {total_free_slots} نوبت خالی)\n"
             f"📌 از {len(engine.profiles)} مشاور فعال ربات (اکسل)، "
             f"{active_with_free} نفر الان نوبت آزاد دارند\n"
         )
         msg += "\n🔥 جزئیات نوبت‌های آزاد:\n"
         for n, c in top:
-            msg += f"• {n}: {c} نوبت\n"
+            msg += f"• {_md(n)}: {c} نوبت\n"
         if len(top) == 5 and free_counselors > 5:
             msg += f"... و {free_counselors - 5} مشاور دیگر\n"
     else:
-        msg += "\nℹ️ در آخرین کراول هیچ نوبت آزادی پیدا نشد.\nبا /crawl می‌توانید به‌روزرسانی دستی بگیرید."
-    if not any(s == "free" for s in rows):
         msg += "\nℹ️ در آخرین کراول هیچ نوبت آزادی پیدا نشد.\nبا /crawl می‌توانید به‌روزرسانی دستی بگیرید."
     await update.message.reply_text(msg, parse_mode=ParseMode.MARKDOWN)
 
@@ -617,14 +624,14 @@ FEEDBACK_CONCEPTS = {
     "9": "توسعه_فردی", "10": "حقوقی", "11": "پزشکی_روانپزشکی",
 }
 FEEDBACK_MENU = (
-    "🧠 **ثبت بازخورد برای سیستم خودآموز**\n\n"
+    "🧠 *ثبت بازخورد برای سیستم خودآموز*\n\n"
     "فرمت: `/feedback شماره‌مفهوم نام‌مشاور بله|خیر`\n"
     "• بله = مراجعه موفق بود (تقویت مشاور در این موضوع)\n"
     "• خیر = مراجع نرفت/راضی نبود (کاهش وزن مشاور در این موضوع)\n\n"
-    "**شماره مفهوم‌ها:**\n"
+    "*شماره مفهوم‌ها:*\n"
     "۱ اضطراب | ۲ افسردگی | ۳ وسواس | ۴ زوج/ازدواج | ۵ کودک | ۶ نوجوان\n"
     "۷ والد-فرزند | ۸ ارتباط/تعارض | ۹ توسعه فردی | ۱۰ حقوقی | ۱۱ روانپزشکی\n\n"
-    "**نمونه:** `/feedback 1 زهرا مجاهدی خیر`\n\n"
+    "*نمونه:* `/feedback 1 زهرا مجاهدی خیر`\n\n"
     "📊 برای دیدن وضعیت فعلی یادگیری: `/learning`"
 )
 
@@ -649,7 +656,7 @@ async def feedback_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     concept = FEEDBACK_CONCEPTS.get(num)
     if not concept:
         return await update.message.reply_text(
-            f"❌ شماره مفهوم نامعتبر است. بین ۱ تا ۱۱:\n{FEEDBACK_MENU.split('**شماره')[1].split('**نمونه')[0]}",
+            f"❌ شماره مفهوم نامعتبر است. بین ۱ تا ۱۱:\n{FEEDBACK_MENU.split('*شماره')[1].split('*نمونه')[0]}",
             parse_mode=ParseMode.MARKDOWN,
         )
 
@@ -671,7 +678,7 @@ async def feedback_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     matched = next((p["clean_name"] for p in engine.profiles if names_match(p["clean_name"], counselor_name)), None)
     if not matched:
         return await update.message.reply_text(
-            f"❌ مشاور «{counselor_name}» در لیست فعال یافت نشد. نام را چک کنید.",
+            f"❌ مشاور «{_md(counselor_name)}» در لیست فعال یافت نشد. نام را چک کنید.",
             parse_mode=ParseMode.MARKDOWN,
         )
 
@@ -685,11 +692,11 @@ async def feedback_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     concept_fa = {"زوج_ازدواج": "زوج/ازدواج", "نوجوان_جوان": "نوجوان", "والد_فرزند": "والد-فرزند",
                   "ارتباط_تعارض": "ارتباط/تعارض", "پزشکی_روانپزشکی": "روانپزشکی"}.get(concept, concept)
     await update.message.reply_text(
-        f"🧠 **بازخورد ثبت شد**\n\n"
-        f"👩‍⚕️ مشاور: {matched}\n"
+        f"🧠 *بازخورد ثبت شد*\n\n"
+        f"👩‍⚕️ مشاور: {_md(matched)}\n"
         f"📋 موضوع: {concept_fa}\n"
         f"{'⬆️' if success else '⬇️'} نتیجه: {verdict_label}\n"
-        f"⚖️ وزن فعلی این مشاور در این موضوع: **×{w:.2f}** "
+        f"⚖️ وزن فعلی این مشاور در این موضوع: *×{w:.2f}* "
         f"(خنثی=۱.۰۰، بازه مجاز ۰.۶۰ تا ۱.۶۰)",
         parse_mode=ParseMode.MARKDOWN,
     )
@@ -704,7 +711,7 @@ async def learning_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await update.message.reply_text(
             "📊 هنوز داده یادگیری ثبت نشده.\nبا `/feedback ...` اولین بازخورد را ثبت کنید."
         )
-    msg = "🧠 **وضعیت سیستم خودآموز (۲۰ رکورد آخر):**\n\n"
+    msg = "🧠 *وضعیت سیستم خودآموز (۲۰ رکورد آخر):*\n\n"
     for n, c, p, ng, w in rows:
         arrow = "⬆️" if w > 1.0 else ("⬇️" if w < 1.0 else "➖")
         msg += f"{arrow} {n} — {c}: ✅{p} ❌{ng} → ×{w}\n"
@@ -717,7 +724,7 @@ async def upload_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     context.user_data["awaiting_consultants_file"] = True
     await update.message.reply_text(
-        "📤 **آپلود فایل مشاوران**\n\n"
+        "📤 *آپلود فایل مشاوران*\n\n"
         "لطفاً فایل اکسل مشاوران را ارسال کنید.\n\n"
         "پس از دریافت، فایل به‌صورت خودکار:\n"
         "۱. به JSON تبدیل می‌شود\n"
@@ -783,7 +790,7 @@ async def _handle_consultants_upload(update: Update, context: ContextTypes.DEFAU
     status = await update.message.reply_text("⏳ در حال دانلود و پردازش فایل...")
     file_obj = await doc.get_file()
     fp = file_obj.file_path or ""
-    dl_url = fp.replace("https://api.telegram.org", "https://tapi.bale.ai") if fp.startswith("http") else f"https://tapi.bale.ai/file/bot{BOT_TOKEN}/{fp}"
+    dl_url = fp if fp.startswith("http") else f"https://api.telegram.org/file/bot{BOT_TOKEN}/{fp}"
 
     import httpx
     async with httpx.AsyncClient(follow_redirects=True, timeout=60) as c:
@@ -812,27 +819,27 @@ async def _handle_consultants_upload(update: Update, context: ContextTypes.DEFAU
 
         # ── Full report for the uploader ──
         rep = (
-            "✅ **آپلود موفق — دیتای مشاوران کامل جایگزین شد**\n\n"
+            "✅ *آپلود موفق — دیتای مشاوران کامل جایگزین شد*\n\n"
             f"📁 فایل: `{fname}` ({result['file_size'] // 1024} KB)\n\n"
-            "**۱. پردازش فایل:**\n"
+            "*۱. پردازش فایل:*\n"
             f"• ردیف‌های استخراج‌شده از اکسل: {result['json_count']} مشاور\n"
             f"• رکوردهای درج‌شده در دیتابیس: {result['db_count']} رکورد\n\n"
-            "**۲. مقایسه با دیتای قبلی:**\n"
+            "*۲. مقایسه با دیتای قبلی:*\n"
             f"• تعداد قبلی: {comp.get('old_count', '-')} مشاور → تعداد جدید: {comp.get('new_count', '-')}\n"
         )
         added = comp.get("added", [])
         removed = comp.get("removed", [])
         if added:
-            rep += f"• ➕ مشاوران جدید ({len(added)}): {'، '.join(added[:6])}{'...' if len(added) > 6 else ''}\n"
+            rep += f"• ➕ مشاوران جدید ({len(added)}): {'، '.join(_md(a) for a in added[:6])}{'...' if len(added) > 6 else ''}\n"
         else:
             rep += "• ➕ مشاور جدید: ندارد\n"
         if removed:
-            rep += f"• ➖ حذف‌شده نسبت به قبل ({len(removed)}): {'، '.join(removed[:6])}{'...' if len(removed) > 6 else ''}\n"
+            rep += f"• ➖ حذف‌شده نسبت به قبل ({len(removed)}): {'، '.join(_md(a) for a in removed[:6])}{'...' if len(removed) > 6 else ''}\n"
         else:
             rep += "• ➖ مشاور حذف‌شده: ندارد\n"
 
         rep += (
-            "\n**۳. صحت داده در دیتابیس (فیلدهای پرشده):**\n"
+            "\n*۳. صحت داده در دیتابیس (فیلدهای پرشده):*\n"
             f"• کل رکوردها: {stats['total']}\n"
             f"• ضریب توانمندی: {stats['with_ability']} | محل کار: {stats['with_location']}\n"
             f"• تحصیلات/سوابق: {stats['with_education']} | حوزه عمومی: {stats['with_general_area']}\n"
@@ -840,11 +847,11 @@ async def _handle_consultants_upload(update: Update, context: ContextTypes.DEFAU
             f"• محدوده سنی: {stats['with_age_range']} | پروانه: {stats['with_license']} | ملاحظات: {stats['with_notes']}\n"
         )
         if stats.get("by_location"):
-            loc_str = "، ".join(f"{k}: {v}" for k, v in stats["by_location"].items())
+            loc_str = "، ".join(f"{_md(k)}: {v}" for k, v in stats["by_location"].items())
             rep += f"• توزیع شعبه: {loc_str}\n"
 
         rep += (
-            f"\n**۴. موتور هوشمند:**\n"
+            f"\n*۴. موتور هوشمند:*\n"
             f"• پروفایل فعال: {new_active} نفر (قبلاً {old_active})\n"
             f"• تغییرات بلافاصله اعمال شد — بدون نیاز به ری‌استارت ✅"
         )
@@ -852,7 +859,7 @@ async def _handle_consultants_upload(update: Update, context: ContextTypes.DEFAU
 
         # ── Brief summary for the other admins and the developer ──
         brief = (
-            "📢 **گزارش آپلود دیتای مشاوران**\n"
+            "📢 *گزارش آپلود دیتای مشاوران*\n"
             f"توسط کاربر `{uid}`\n"
             f"فایل: `{fname}`\n"
             f"👥 {comp.get('old_count', '?')} ← {comp.get('new_count', '?')} مشاور | "
@@ -936,10 +943,10 @@ async def broadcast_entry(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     context.user_data["br_chat_id"] = None
     await update.message.reply_text(
-        "📣 **ارسال پیام همگانی**\n\n"
+        "📣 *ارسال پیام همگانی*\n\n"
         "لطفاً پیام موردنظر خود را ارسال کنید.\n"
         "هر نوع محتوایی قابل ارسال است: متن، عکس، ویدیو، ویس، فایل و...\n\n"
-        "❌ برای انصراف: /cancel_broadcast",
+        "❌ برای انصراف: /cancel\\_broadcast",
         parse_mode=ParseMode.MARKDOWN,
     )
     return BRWAIT_CONTENT
@@ -968,8 +975,8 @@ async def _ask_broadcast_confirm(update: Update, context: ContextTypes.DEFAULT_T
         [["✅ تایید ارسال", "❌ انصراف"]], resize_keyboard=True, one_time_keyboard=True
     )
     await update.message.reply_text(
-        f"👥 تعداد گیرندگان: **{len(targets)}** نفر\n\n"
-        f"آیا از ارسال همگانی این پیام مطمئن هستید؟",
+        f"👥 تعداد گیرندگان: *{len(targets)}* نفر\n\n"
+        "آیا از ارسال همگانی این پیام مطمئن هستید؟",
         reply_markup=confirm_kb,
         parse_mode=ParseMode.MARKDOWN,
     )
@@ -1012,7 +1019,7 @@ async def broadcast_confirm_handler(update: Update, context: ContextTypes.DEFAUL
     result = await send_broadcast(context.bot, targets, chat_id, msg_id, progress_msg=progress_msg)
 
     final_text = (
-        f"🏁 **برادکست تمام شد:**\n\n"
+        f"🏁 *برادکست تمام شد:*\n\n"
         f"✅ موفق: {result['sent']} نفر\n"
         f"❌ ناموفق: {result['failed']} نفر\n"
         f"👥 کل گیرندگان: {result['total']} نفر\n\n"
@@ -1089,7 +1096,7 @@ async def export_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         buf.name = "counseling_users.xlsx"
         from datetime import datetime as _dt
         caption = (
-            f"📋 **خروجی دیتای کاربران {CENTER_NAME}**\n"
+            f"📋 *خروجی دیتای کاربران {_md(CENTER_NAME)}*\n"
             f"🗓 تاریخ تولید: {_dt.now().strftime('%Y-%m-%d %H:%M')}\n"
             f"شیت ۱: کاربران | شیت ۲: سوابق درخواست‌ها"
         )
@@ -1129,7 +1136,7 @@ async def _global_error_handler(update: object, context: ContextTypes.DEFAULT_TY
     """
     err = context.error
     if isinstance(err, NetworkError) and ("disconnected" in str(err).lower() or "timed out" in str(err).lower()):
-        log.warning("🌐 قطعی موقت شبکه در ارتباط با سرور بله (به‌صورت خودکار تلاش مجدد می‌شود).")
+        log.warning("🌐 قطعی موقت شبکه در ارتباط با سرور تلگرام (به‌صورت خودکار تلاش مجدد می‌شود).")
         return
     log.error("خطای پردازش آپدیت: %s", err, exc_info=err)
     if isinstance(update, Update) and update.effective_user:
@@ -1143,7 +1150,7 @@ async def _global_error_handler(update: object, context: ContextTypes.DEFAULT_TY
 
 
 def main():
-    app = Application.builder().token(BOT_TOKEN).base_url("https://tapi.bale.ai/bot").post_init(post_init).build()
+    app = Application.builder().token(BOT_TOKEN).post_init(post_init).build()
 
     conv = ConversationHandler(
         entry_points=[

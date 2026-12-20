@@ -17,7 +17,7 @@ clinical screening logic and a matching engine — so changes are reviewed caref
 git clone https://github.com/Mohammad-Hasan-Kaman/ai-counseling-bot.git
 cd ai-counseling-bot
 pip install -r requirements.txt
-cp .env.example .env    # add a test bot token and your own Bale ID as admin
+cp .env.example .env    # add a test bot token and your own Telegram ID as admin
 python main.py
 ```
 

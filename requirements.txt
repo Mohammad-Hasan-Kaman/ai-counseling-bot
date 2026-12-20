@@ -1,6 +1,7 @@
 python-telegram-bot==22.8
+httpx==0.28.1  # imported directly for the Excel download
 requests==2.31.0
-pandas==2.1.0
+pandas==2.2.3  # 2.1.0 has no Python 3.12 wheel
 openpyxl==3.1.2
 python-dotenv==1.0.0
 beautifulsoup4==4.12.0

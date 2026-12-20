@@ -17,7 +17,7 @@ from config import USER_RECORDS_DB
 
 log = logging.getLogger(__name__)
 
-BROADCAST_BATCH_DELAY = 0.05   # Delay between sends to avoid Bale server rate limits
+BROADCAST_BATCH_DELAY = 0.05   # Delay between sends to avoid Telegram server rate limits
 BROADCAST_REPORT_EVERY = 20    # Send a progress report every N recipients
 
 
@@ -30,7 +30,7 @@ _HEADER_FONT = Font(bold=True, color="FFFFFF", size=11)
 _HEADER_ALIGN = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 USERS_HEADERS = REQUESTS_HEADERS = [
-    "ردیف", "نام و نام خانوادگی", "شماره تماس", "شناسه بله (Chat ID)",
+    "ردیف", "نام و نام خانوادگی", "شماره تماس", "شناسه تلگرام (Chat ID)",
     "جنسیت", "سن", "موضوع مشاوره (مشکل اصلی)",
     "سابقه مراجعه قبلی به روانشناس/روانپزشک", "توضیحات درمان قبلی",
     "انتظار یا رویکرد موردنظر از مشاوره", "ترجیح جنسیت مشاور",
@@ -140,7 +140,13 @@ def export_users_excel() -> bytes:
             s = str(v)
             return "" if s.strip().lower() == "none" else s
 
-        ws.append([
+        def _safe(v):
+            """Neutralise spreadsheet formula injection from user-typed text"""
+            if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
+                return "'" + v
+            return v
+
+        ws.append([_safe(v) for v in [
             i, name, phone, tg_id or "",
             gender or "",
             age if age is not None else "",
@@ -160,7 +166,7 @@ def export_users_excel() -> bytes:
             rec_reasons,
             req_number if req_number is not None else "",
             created or "",
-        ])
+        ]])
 
     # ── Sheet 1: Users (all information, sorted by name) ──
     ws_users = wb.active
@@ -210,7 +216,7 @@ async def send_broadcast(bot, targets: list[int], from_chat_id: int, message_id:
     async def _report():
         if progress_msg:
             text = (
-                f"📤 **گزارش برادکست:**\n"
+                f"📤 *گزارش برادکست:*\n"
                 f"✅ ارسال‌شده: {sent} / {total}\n"
                 f"🚫 ناموفق (بلاک/غیرفعال): {failed}"
             )
@@ -221,7 +227,16 @@ async def send_broadcast(bot, targets: list[int], from_chat_id: int, message_id:
 
     for idx, chat_id in enumerate(targets, start=1):
         try:
-            await bot.copy_message(chat_id=chat_id, from_chat_id=from_chat_id, message_id=message_id)
+            try:
+                await bot.copy_message(chat_id=chat_id, from_chat_id=from_chat_id, message_id=message_id)
+            except Exception as e:
+                # Telegram flood control: wait the mandated delay and retry
+                # once instead of counting the recipient as failed.
+                retry_after = getattr(e, "retry_after", None)
+                if retry_after is None:
+                    raise
+                await asyncio.sleep(float(retry_after) + 0.5)
+                await bot.copy_message(chat_id=chat_id, from_chat_id=from_chat_id, message_id=message_id)
             sent += 1
         except Exception as e:
             failed += 1

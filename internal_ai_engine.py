@@ -5,13 +5,12 @@ Self-contained AI matching engine: spiral scoring, clinical triage and feedback
 learning for the family counseling center
 """
 
-import os
 import re
 import json
 import sqlite3
 import math
 from pathlib import Path
-from typing import List, Dict, Any, Tuple, Optional
+from typing import List, Dict, Any, Tuple
 
 BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR
@@ -402,7 +401,6 @@ class SpiralMatchEngine:
                 triggered_concepts.add(concept)
 
         is_legal_request = "حقوقی" in triggered_concepts
-        is_medical_request = "پزشکی_روانپزشکی" in triggered_concepts
 
         # Pass 1: hard filters
         branch_filter_active = user_branch in ["ظفر", "خیابان ایران"]

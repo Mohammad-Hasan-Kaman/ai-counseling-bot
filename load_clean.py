@@ -3,7 +3,7 @@ import json
 import re
 import sqlite3
 import pandas as pd
-from config import PROFILES_JSON, BASE_DIR, MAPPING_JSON
+from config import BASE_DIR, MAPPING_JSON
 
 # This loader rebuilds a standalone staging database from the center's raw
 # Excel export (sheet "Results"). The staging DB is this script's own file —

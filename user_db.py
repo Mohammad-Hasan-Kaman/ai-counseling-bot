@@ -5,7 +5,6 @@ Family counseling center
 """
 import sqlite3
 import json
-from pathlib import Path
 from config import USER_RECORDS_DB
 
 def init_user_db():

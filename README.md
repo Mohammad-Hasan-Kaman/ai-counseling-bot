@@ -9,20 +9,20 @@
 ---
 
 <p align="center">
-  <img src="docs/hero.png" alt="AI Counseling Bot — Bale messenger bot with a built-in AI matching engine" width="100%">
+  <img src="docs/hero.png" alt="AI Counseling Bot — Telegram bot with a built-in AI matching engine" width="100%">
 </p>
 
 <h1 align="center">AI Counseling Bot</h1>
 
 <p align="center">
-  <b>An AI counselor-matching assistant for the <a href="https://bale.ai">Bale</a> messenger.</b><br>
+  <b>An AI counselor-matching assistant for <a href="https://telegram.org">Telegram</a>.</b><br>
   Guided intake → GHQ-28 screening → a self-learning engine ranks the right counselor.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22d3ee?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B-34d399?style=flat-square" alt="Python 3.9+">
-  <img src="https://img.shields.io/badge/platform-Bale%20messenger-a78bfa?style=flat-square" alt="Platform: Bale">
+  <img src="https://img.shields.io/badge/python-3.10%2B-34d399?style=flat-square" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/platform-Telegram-2CA5E0?style=flat-square" alt="Platform: Telegram">
   <img src="https://img.shields.io/badge/AI-engine%20built--in-fbbf24?style=flat-square" alt="AI engine built in">
   <img src="https://img.shields.io/badge/UI-Persian%20RTL-38bdf8?style=flat-square" alt="Persian RTL UI">
   <a href="https://github.com/Mohammad-Hasan-Kaman/ai-counseling-bot/stargazers"><img src="https://img.shields.io/github/stars/Mohammad-Hasan-Kaman/ai-counseling-bot?style=flat-square&color=0ea5e9" alt="Star this repo"></a>
@@ -119,18 +119,20 @@ python main.py
 
 | Variable | Description |
 |---|---|
-| `BOT_TOKEN` | Bale bot token (create the bot via Bale's bot father) |
-| `ADMIN_USER_IDS` | Comma-separated Bale user IDs allowed into the admin panel — find yours with `/myid` |
+| `BOT_TOKEN` | Telegram bot token (create the bot via @BotFather) |
+| `ADMIN_USER_IDS` | Comma-separated Telegram user IDs allowed into the admin panel — find yours with `/myid` |
 | `ADMIN_PANEL_PASSWORD` | Password for `/admin` |
+| `CENTER_NAME` | Center name shown in bot messages |
+| `CENTER_BASE_URL` | Center website base URL (team page is `CENTER_BASE_URL + /team/`) |
+| `CENTER_TEAM_URL` | Optional full team-page URL if it differs from the default |
 
 No secret is stored in the code — all credentials are read from the environment.
 
 ### Requirements
 
 - Python 3.10+
-- `python-telegram-bot` (pointed at `https://tapi.bale.ai/bot`), `APScheduler`,
-  `requests`, `beautifulsoup4`, `pandas`, `openpyxl`, `python-dotenv`,
-  `setuptools < 81` (APScheduler 3.10 imports `pkg_resources` at startup)
+- `python-telegram-bot` (Telegram Bot API), `httpx`, `APScheduler`,
+  `requests`, `beautifulsoup4`, `pandas`, `openpyxl`, `python-dotenv`
 
 ## 🛠 Admin commands
 
@@ -142,10 +144,11 @@ No secret is stored in the code — all credentials are read from the environmen
 | `/export` | Download user data as Excel |
 | `/upload` | Upload a new counselors Excel file (hot reload) |
 | `/broadcast` | Send a message to every user (with confirm step) |
+| `/cancel_broadcast` | Cancel the broadcast flow |
 | `/crawl` | Run the availability crawler now |
 | `/feedback` | Rate a recommendation to train the engine |
 | `/learning` | View current learning weights |
-| `/myid` | Get your Bale user ID |
+| `/myid` | Get your Telegram user ID |
 
 ## 📁 Project layout
 
@@ -162,7 +165,9 @@ load_clean.py           Rebuilds the clean counselors database from Excel
 build_clean_mapping.py  Builds the name → profile-URL mapping
 extract_links_from_html.py  Extracts team profile links from saved HTML
 mapping.json            Counselor name → profile URL map (generated locally by the crawler; not committed — see mapping.example.json for the format)
-docs/                   Banner, architecture diagram and conversation mockup
+docs/                   Hero, architecture diagram and conversation mockup
+assets/                 Project banner (README header and social preview)
+tests/                  Offline flow tests (intake, GHQ-28, Excel, Markdown)
 ```
 
 ## 🤝 Contributing

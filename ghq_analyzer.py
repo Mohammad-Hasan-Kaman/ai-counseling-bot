@@ -51,12 +51,12 @@ def interpret_score(score):
         return 'شدید'
 
 def get_ghq_message(scores):
-    msg = "📊 **نتایج تست سلامت عمومی شما:**\n"
+    msg = "📊 *نتایج تست سلامت عمومی شما:*\n"
     msg += f"- علائم جسمانی: {scores['somatic']} ({interpret_score(scores['somatic'])})\n"
     msg += f"- اضطراب و اختلال خواب: {scores['anxiety']} ({interpret_score(scores['anxiety'])})\n"
     msg += f"- اختلال عملکرد اجتماعی: {scores['social']} ({interpret_score(scores['social'])})\n"
     msg += f"- افسردگی شدید: {scores['depression']} ({interpret_score(scores['depression'])})\n"
-    msg += f"- **نمره کلی: {scores['total']}**\n\n"
+    msg += f"- *نمره کلی: {scores['total']}*\n\n"
     if scores['total'] >= 43 or scores['depression'] >= 15:
         msg += "⚠️ وضعیت سلامت روان شما نیازمند توجه تخصصی است. پیشنهاد می‌کنیم در اسرع وقت نوبت مشاوره خود را ثبت فرمایید."
     elif scores['total'] >= 24:

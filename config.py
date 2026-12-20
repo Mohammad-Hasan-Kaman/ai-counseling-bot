@@ -19,7 +19,7 @@ CENTER_NAME = os.getenv("CENTER_NAME", "مرکز مشاوره خانواده")
 CENTER_BASE_URL = os.getenv("CENTER_BASE_URL", "https://example.com").rstrip("/")
 CENTER_TEAM_URL = os.getenv("CENTER_TEAM_URL", CENTER_BASE_URL + "/team/")
 
-# Bale bot token — environment only (.env on the server); never commit it to git
+# Telegram bot token (from @BotFather) — environment only (.env on the server); never commit it to git
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
 # Crawler schedule (every 2 hours)

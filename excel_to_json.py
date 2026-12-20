@@ -2,10 +2,9 @@
 import os
 import json
 import pandas as pd
-from pathlib import Path
 from config import PROFILES_JSON, BASE_DIR
 
-EXCEL_FILE = BASE_DIR / "مشاوران مرکز ویرایش 22 مرداد 1405 (3) (2).xlsx"
+EXCEL_FILE = os.getenv("CONSULTANT_EXCEL_PATH", str(BASE_DIR / "data" / "consultants.xlsx"))
 JSON_OUTPUT = str(PROFILES_JSON)
 
 def convert_excel_to_json(excel_path=EXCEL_FILE, json_output=JSON_OUTPUT):
